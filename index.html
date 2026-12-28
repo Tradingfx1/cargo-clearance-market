@@ -323,6 +323,16 @@ footer a{display:block;color:var(--muted);margin:12px 0;text-decoration:none}
   padding:12px;border-radius:7px;
   font-size:12px;line-height:1.6;
 }
+
+/* Kenya delivery coverage map */
+#kenya-map{
+  width:100%; height:440px; border:1px solid var(--line);
+  border-radius:14px; overflow:hidden; background:#172638; z-index:1;
+}
+.map-note{color:var(--muted);font-size:12px;line-height:1.7;margin-top:12px}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#111d2c;color:#f5f7fa}
+.leaflet-popup-content{line-height:1.5}
+
 @media(max-width:900px){
   nav{display:none}
   .categories{grid-template-columns:repeat(2,1fr)}
@@ -342,6 +352,7 @@ footer a{display:block;color:var(--muted);margin:12px 0;text-decoration:none}
   .section-heading{align-items:start;flex-direction:column}
 }
 </style>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 </head>
 <body>
 
@@ -360,11 +371,8 @@ footer a{display:block;color:var(--muted);margin:12px 0;text-decoration:none}
     <a href="#categories">Categories</a>
     <a href="#market">Cargo deals</a>
     <a href="#how">How it works</a>
+    <a href="#coverage">Delivery map</a>
   </nav>
-  <div class="header-actions">
-    <button class="btn btn-outline" onclick="openLogin()">Log in</button>
-    <button class="btn btn-gold" onclick="openLogin()">Join us</button>
-  </div>
 </header>
 
 <section class="hero" id="home">
@@ -509,6 +517,19 @@ footer a{display:block;color:var(--muted);margin:12px 0;text-decoration:none}
   </div>
 </section>
 
+
+<section class="section" id="coverage">
+  <div class="section-heading">
+    <div>
+      <div class="eyebrow">KENYA-WIDE REACH</div>
+      <h2>Explore our delivery coverage</h2>
+      <p>View key regional hubs and the areas our delivery network is intended to serve.</p>
+    </div>
+  </div>
+  <div id="kenya-map" role="application" aria-label="Interactive map of Kenya showing illustrative cargo delivery hubs"></div>
+  <p class="map-note">Map pins show illustrative regional hubs only. They do not confirm an operating office, active route or guaranteed delivery in every county. Please confirm availability, timelines and delivery charges before ordering. Map data © OpenStreetMap contributors.</p>
+</section>
+
 <footer>
   <div class="footer-grid">
     <div>
@@ -520,6 +541,7 @@ footer a{display:block;color:var(--muted);margin:12px 0;text-decoration:none}
       <a href="#categories">Categories</a>
       <a href="#market">Cargo deals</a>
       <a href="#how">How it works</a>
+      <a href="#coverage">Delivery map</a>
     </div>
     <div>
       <h4>Customer information</h4>
@@ -552,27 +574,14 @@ footer a{display:block;color:var(--muted);margin:12px 0;text-decoration:none}
 <div class="modal" id="cartModal" onclick="outsideClose(event,'cartModal')">
   <div class="modal-content">
     <div class="modal-head">
-      <h2>Your cargo basket</h2>
+      <h2 id="cartTitle">Your cargo basket</h2>
       <button class="close" onclick="closeModal('cartModal')">×</button>
     </div>
     <div id="cartBody"></div>
   </div>
 </div>
 
-<!-- LOGIN DEMO -->
-<div class="modal" id="loginModal" onclick="outsideClose(event,'loginModal')">
-  <div class="modal-content">
-    <div class="modal-head">
-      <h2>Welcome to CCM</h2>
-      <button class="close" onclick="closeModal('loginModal')">×</button>
-    </div>
-    <p>Customer accounts will be connected in a later development step.</p>
-    <label>Your email address</label>
-    <input type="email" placeholder="Enter your email" style="width:100%;padding:13px;margin:10px 0;background:#172638;color:white;border:1px solid #40516a;border-radius:6px">
-    <button class="btn btn-gold" style="width:100%" onclick="alert('Account registration is not connected yet.')">Continue</button>
-  </div>
-</div>
-
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
 const cargos = [
  {
@@ -701,39 +710,152 @@ function showDetails(id){
  openModal('productModal');
 }
 
+let checkoutCustomer = {};
+let checkoutMap = null;
+
 function addToBasket(id){
  if(!basket.includes(id))basket.push(id);
  closeModal('productModal');
- updateCart();
+ showRegistrationStep();
  openModal('cartModal');
+}
+
+function cartTotals(){
+ const subtotal=basket.reduce((sum,id)=>sum+cargos.find(c=>c.id===id).price,0);
+ return `<div class="cart-row"><span>Delivery estimate</span><strong>$25</strong></div>
+ <div class="total"><span>Estimated total</span><span>$${subtotal+25} USD</span></div>
+ <div class="notice">The $25 delivery fee is a proposed estimate only. Final delivery charges and availability must be confirmed.</div>`;
+}
+
+function showRegistrationStep(){
+ const body=document.getElementById('cartBody');
+ document.getElementById('cartTitle').textContent='Step 1 of 3 · Customer registration';
+ body.innerHTML=`
+  <p>Please register your details before arranging delivery for these items.</p>
+  ${basket.map(id=>{const c=cargos.find(x=>x.id===id);return `<div class="cart-row"><span>${c.name}</span><strong>$${c.price}</strong></div>`;}).join('')}
+  ${cartTotals()}
+  <form id="customer-registration" onsubmit="submitRegistration(event)">
+   <label for="customer-name">Full name</label>
+   <input id="customer-name" name="name" required autocomplete="name" placeholder="Enter your full name" style="width:100%;padding:12px;margin:7px 0 13px;background:#172638;color:white;border:1px solid #40516a;border-radius:6px">
+   <label for="customer-email">Email address</label>
+   <input id="customer-email" name="email" type="email" required autocomplete="email" placeholder="Enter your email" style="width:100%;padding:12px;margin:7px 0 13px;background:#172638;color:white;border:1px solid #40516a;border-radius:6px">
+   <label for="customer-phone">Phone number</label>
+   <input id="customer-phone" name="phone" type="tel" required autocomplete="tel" placeholder="e.g. 07XXXXXXXX" style="width:100%;padding:12px;margin:7px 0 13px;background:#172638;color:white;border:1px solid #40516a;border-radius:6px">
+   <label for="customer-county">County</label>
+   <select id="customer-county" name="county" required style="width:100%;padding:12px;margin:7px 0 13px;background:#172638;color:white;border:1px solid #40516a;border-radius:6px">
+    <option value="">Choose your county</option>
+    ${['Baringo','Bomet','Bungoma','Busia','Elgeyo-Marakwet','Embu','Garissa','Homa Bay','Isiolo','Kajiado','Kakamega','Kericho','Kiambu','Kilifi','Kirinyaga','Kisii','Kisumu','Kitui','Kwale','Laikipia','Lamu','Machakos','Makueni','Mandera','Marsabit','Meru','Migori','Mombasa','Murang’a','Nairobi','Nakuru','Nandi','Narok','Nyamira','Nyandarua','Nyeri','Samburu','Siaya','Taita-Taveta','Tana River','Tharaka-Nithi','Trans Nzoia','Turkana','Uasin Gishu','Vihiga','Wajir','West Pokot'].map(c=>`<option>${c}</option>`).join('')}
+   </select>
+   <label for="customer-address">Delivery area / town</label>
+   <input id="customer-address" name="address" required placeholder="Enter town, estate or delivery area" style="width:100%;padding:12px;margin:7px 0 15px;background:#172638;color:white;border:1px solid #40516a;border-radius:6px">
+   <button class="btn btn-gold" type="submit" style="width:100%">Register and view delivery map</button>
+  </form>
+  <button class="btn btn-outline" style="width:100%;margin-top:10px" onclick="basket=[];updateCart()">Clear basket</button>`;
+}
+
+function submitRegistration(event){
+ event.preventDefault();
+ const form=new FormData(event.target);
+ checkoutCustomer=Object.fromEntries(form.entries());
+ showDeliveryMapStep();
+}
+
+function showDeliveryMapStep(){
+ document.getElementById('cartTitle').textContent='Step 2 of 3 · Kenya delivery map';
+ document.getElementById('cartBody').innerHTML=`
+  <p>Thanks, ${checkoutCustomer.name}. Here is the Kenya-wide delivery coverage map. Check the illustrative regional hubs and your selected delivery area.</p>
+  <div class="cart-row"><span>Delivery county</span><strong>${checkoutCustomer.county}</strong></div>
+  <div class="cart-row"><span>Delivery area</span><strong>${checkoutCustomer.address}</strong></div>
+  <div id="checkout-map" style="height:310px;width:100%;border-radius:10px;margin:12px 0;z-index:1"></div>
+  <p style="font-size:11px">Map markers are illustrative regional hubs only. They do not confirm active routes or guaranteed delivery to your location. The delivery team must confirm coverage and final charges.</p>
+  ${cartTotals()}
+  <button class="btn btn-gold" style="width:100%;margin-top:12px" onclick="showPaymentStep()">Continue to payment options</button>
+  <button class="btn btn-outline" style="width:100%;margin-top:9px" onclick="showRegistrationStep()">Back to registration</button>`;
+  setTimeout(initCheckoutMap,120);
+}
+
+function initCheckoutMap(){
+ const el=document.getElementById('checkout-map');
+ if(!el || typeof L==='undefined')return;
+ if(checkoutMap){checkoutMap.remove();checkoutMap=null;}
+ checkoutMap=L.map('checkout-map',{scrollWheelZoom:false}).setView([0.15,37.8],6);
+ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; OpenStreetMap contributors'}).addTo(checkoutMap);
+ deliveryHubs.forEach(hub=>L.marker(hub.coords).addTo(checkoutMap).bindPopup('<strong>'+hub.name+'</strong><br>'+hub.county+'<br>Illustrative regional hub'));
+ setTimeout(()=>checkoutMap.invalidateSize(),150);
+}
+
+function showPaymentStep(){
+ document.getElementById('cartTitle').textContent='Step 3 of 3 · Choose payment method';
+ document.getElementById('cartBody').innerHTML=`
+  <p>Choose how you would like to pay. Your order details are ready for review.</p>
+  <div class="cart-row"><span>Customer</span><strong>${checkoutCustomer.name}</strong></div>
+  <div class="cart-row"><span>Delivery location</span><strong>${checkoutCustomer.address}, ${checkoutCustomer.county}</strong></div>
+  ${basket.map(id=>{const c=cargos.find(x=>x.id===id);return `<div class="cart-row"><span>${c.name}</span><strong>$${c.price}</strong></div>`;}).join('')}
+  ${cartTotals()}
+  <button class="btn btn-gold" style="width:100%;margin-top:12px" onclick="showMpesaStep()">Pay with M-Pesa</button>
+  <button class="btn btn-outline" style="width:100%;margin-top:10px" onclick="showCardStep()">Pay with credit / debit card</button>
+  <button class="btn btn-outline" style="width:100%;margin-top:10px" onclick="showDeliveryMapStep()">Back to delivery map</button>`;
+}
+
+function showMpesaStep(){
+ document.getElementById('cartTitle').textContent='M-Pesa payment';
+ document.getElementById('cartBody').innerHTML=`
+  <p>Enter the M-Pesa number you would use for payment.</p>
+  <label for="mpesa-number">M-Pesa phone number</label>
+  <input id="mpesa-number" type="tel" placeholder="07XXXXXXXX" style="width:100%;padding:12px;margin:8px 0 14px;background:#172638;color:white;border:1px solid #40516a;border-radius:6px">
+  <div class="notice">M-Pesa is not connected yet. This is a preview only; no STK push will be sent and no money will be deducted.</div>
+  <button class="btn btn-gold" style="width:100%;margin-top:14px" onclick="alert('M-Pesa payment will be enabled after the official payment integration is connected. No payment has been made.')">Continue (preview only)</button>
+  <button class="btn btn-outline" style="width:100%;margin-top:9px" onclick="showPaymentStep()">Back to payment options</button>`;
+}
+
+function showCardStep(){
+ document.getElementById('cartTitle').textContent='Card payment';
+ document.getElementById('cartBody').innerHTML=`
+  <p>Credit and debit card checkout will be provided through a secure payment gateway.</p>
+  <div class="notice">Card payments are not connected yet. Do not enter or send your card number, expiry date or CVV on this demonstration website. No payment will be taken.</div>
+  <button class="btn btn-outline" style="width:100%;margin-top:14px" onclick="showPaymentStep()">Back to payment options</button>`;
 }
 
 function updateCart(){
  const body=document.getElementById('cartBody');
  if(!basket.length){
+  document.getElementById('cartTitle').textContent='Your cargo basket';
   body.innerHTML='<p>Your basket is empty.</p>';
   return;
  }
- let subtotal=basket.reduce((sum,id)=>sum+cargos.find(c=>c.id===id).price,0);
- body.innerHTML=`
-  ${basket.map(id=>{
-   const c=cargos.find(x=>x.id===id);
-   return `<div class="cart-row"><span>${c.name}</span><strong>$${c.price}</strong></div>`;
-  }).join('')}
-  <div class="cart-row"><span>Delivery estimate</span><strong>$25</strong></div>
-  <div class="total"><span>Estimated total</span><span>$${subtotal+25} USD</span></div>
-  <div class="notice">Demonstration basket only. The $25 delivery fee is a proposed estimate, not a confirmed quote. Checkout and payment are not connected.</div>
-  <button class="btn btn-gold" style="width:100%;margin-top:15px" onclick="alert('Checkout will be connected after we set up verified inventory, customer accounts and delivery.')">Continue to checkout (coming soon)</button>
-  <button class="btn btn-outline" style="width:100%;margin-top:10px" onclick="basket=[];updateCart()">Clear basket</button>
- `;
+ showRegistrationStep();
 }
 
-function openLogin(){openModal('loginModal')}
 function openModal(id){document.getElementById(id).classList.add('show')}
 function closeModal(id){document.getElementById(id).classList.remove('show')}
 function outsideClose(e,id){if(e.target.id===id)closeModal(id)}
 
 renderProducts();
+
+
+// Interactive Kenya map with illustrative regional delivery hubs.
+const kenyaMap = L.map('kenya-map', { scrollWheelZoom: false }).setView([0.15, 37.8], 6);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 18,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+}).addTo(kenyaMap);
+
+const deliveryHubs = [
+  {name:'Nairobi', county:'Nairobi County', coords:[-1.2864,36.8172], detail:'Central coordination hub (illustrative)'},
+  {name:'Mombasa', county:'Mombasa County', coords:[-4.0435,39.6682], detail:'Coastal regional hub (illustrative)'},
+  {name:'Kisumu', county:'Kisumu County', coords:[-0.1022,34.7617], detail:'Western regional hub (illustrative)'},
+  {name:'Nakuru', county:'Nakuru County', coords:[-0.3031,36.0800], detail:'Rift Valley regional hub (illustrative)'},
+  {name:'Eldoret', county:'Uasin Gishu County', coords:[0.5143,35.2698], detail:'North Rift regional hub (illustrative)'},
+  {name:'Nyeri', county:'Nyeri County', coords:[-0.4167,36.9500], detail:'Central region hub (illustrative)'},
+  {name:'Garissa', county:'Garissa County', coords:[-0.4532,39.6461], detail:'North Eastern regional hub (illustrative)'},
+  {name:'Kitale', county:'Trans Nzoia County', coords:[1.0157,35.0062], detail:'Western highlands hub (illustrative)'}
+];
+
+deliveryHubs.forEach(hub => {
+  L.marker(hub.coords).addTo(kenyaMap)
+    .bindPopup('<strong>' + hub.name + '</strong><br>' + hub.county + '<br>' + hub.detail);
+});
+
 </script>
 </body>
 </html>
